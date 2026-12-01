@@ -104,93 +104,14 @@ num.transcripts.FT <- nrow(de.FT)
 # variance stabilizing transformation used for PCA
 vst.FT <- vst(de.FT, blind = TRUE) # changing blind, slightly changes the PCA --> right choice?
 
-# initial PCA -------------
-## foot PCA -----
-### all genes
-pcaData.FT <- plotPCA(vst.FT, intgroup=c("Sex"),  pcsToUse=1:2, returnData=TRUE) #using ntop=500 top features by variance
-pcaData.FT$name==rownames(meta.FT) # they have the same order so we can just append the length row
-pcaData.FT$Length <- meta.FT$Length
-percentVar.FT <- round(100 * attr(pcaData.FT, "percentVar"))
-pca.FT <- ggplot(pcaData.FT, aes(x=PC1, y=PC2, color=Sex)) +
-  geom_point(size=3) +
-#  scale_color_continuous(type = "viridis")+
-  xlab(paste0("PC1: ",percentVar.FT[1],"% variance")) +
-  ylab(paste0("PC2: ",percentVar.FT[2],"% variance")) + 
-  labs(title= "Foot Tissue PCA")+
-  theme(legend.position="right") +theme_minimal()
-pca.FT
-
-### top 25 genes 
-# note: this uses the names of top genes (FT.top.genes) from the heatmap code below 
-vst.FT.top <- vst.FT[FT.top.genes,]
-pcaData.FT.top <- plotPCA(vst.FT.top, intgroup=c("Sex"),  pcsToUse=1:2, returnData=TRUE) #using ntop=500 top features by variance
-pcaData.FT.top$name==rownames(meta.FT) # they have the same order so we can just append the length row
-pcaData.FT.top$Length <- meta.FT$Length
-percentVar.FT.top <- round(100 * attr(pcaData.FT.top, "percentVar"))
-pca.FT.top <- ggplot(pcaData.FT.top, aes(x=PC1, y=PC2, color=Sex)) +
-  geom_point(size=3) +
-#  scale_color_continuous(type = "viridis")+
-  xlab(paste0("PC1: ",percentVar.FT.top[1],"% variance")) +
-  ylab(paste0("PC2: ",percentVar.FT.top[2],"% variance")) + 
-  labs(title= "Foot Tissue PCA (top 5 genes)")+
-  theme(legend.position="right") +theme_minimal()
-pca.FT.top
-
-pca.FT.top <- ggplot(pcaData.FT.top, aes(x=PC1, y=PC2, color=Sex)) +
-  geom_point(size=3) +
-  xlab(paste0("PC1: ",percentVar.FT.top[1],"% variance")) +
-  ylab(paste0("PC2: ",percentVar.FT.top[2],"% variance")) + 
-  labs(title= "Foot Tissue PCA (top 20 genes)")+
-  theme(legend.position="right") +theme_minimal()
-
-# initial heatmaps----------
-library(pheatmap)
-library(viridis)
-
-## foot tissue heatmap of top 25 genes -----
+# TOP GENES ONLY ####
+## isolating DESeq results for top differentially expressed genes in the Foot Tissue (for qPCR) ----
 order.res.FT <- res.FT[order(res.FT$padj),] # order results based on p.value
 fil.res.FT <- order.res.FT[!is.na(order.res.FT$padj) & order.res.FT$padj < 0.05,] # filter for loci with p-value < 0.05 (and remove NA)
 
 top.fil.res.FT <- fil.res.FT[order(abs(fil.res.FT$log2FoldChange), decreasing = TRUE),] # from filtered loci, order by log-scaled differential expression USED TO SELECT TOP TEN GENES BELOW
 FT.top.genes <- rownames(top.fil.res.FT)[1:25] # take top 25 differentially expressed loci
 
-# Extract the transformed expression matrix for the top genes
-top.FT.genes_matrix_var <- assay(vst.FT)[FT.top.genes, ]
-
-df.FT <- as.data.frame(colData(vst.FT)[,"Sex"])
-colnames(df.FT) <- c("Sex")
-rownames(df.FT) <- colnames(assay(vst.FT))
-
-# reordering so males + female samples cluster
-df.FT$Sex <- factor(df.FT$Sex, levels = c("M", "F"))
-
-# create distance matrix to force heatmap to order individuals by sex 
-sex_factor <- as.numeric(factor(df.FT$Sex))
-dist.mat.FT <- dist(sex_factor)
-
-FT <- pheatmap(top.FT.genes_matrix_var, 
-               cluster_rows = TRUE, show_rownames = TRUE, 
-               cluster_cols = TRUE, color = magma(100),
-               annotation_col = df.FT, scale = "row",
-               cutree_cols = 2,
-               clustering_distance_cols = dist.mat.FT,
-               main = "Foot Tissue")
-FT
-# saving plot
-save_pheatmap_pdf <- function(x, filename, width=7, height=7) {
-  stopifnot(!missing(x))
-  stopifnot(!missing(filename))
-  pdf(filename, width=width, height=height)
-  grid::grid.newpage()
-  grid::grid.draw(x$gtable)
-  dev.off()
-}
-save_pheatmap_pdf(FT, "plots/FT.heatmap.top25.pdf")
-
-# TOP GENES ONLY ####
-## isolating DESeq results for top differentially expressed genes in the Foot Tissue (for qPCR) ----
-top.fil.res.FT <- fil.res.FT[order(abs(fil.res.FT$log2FoldChange), decreasing = TRUE),] # from filtered loci, order by log-scaled differential expression USED TO SELECT TOP TEN GENES BELOW
-FT.top.genes <- rownames(top.fil.res.FT)[1:25]
 FT.res <- res.FT
 FT.res.top <- res.FT[FT.top.genes,]
 FT.res.top$RNAseq_id <- rownames(FT.res.top) 
@@ -236,6 +157,7 @@ pcr.cand <- merge(pcr.cand, uniqpepinfo, by = c("refseq_peptide")) # ERROR: this
 #write.csv(pcr.cand, "results/FT.top25.genes.qPCRcandidates.csv")
 
 # save counts matrix for top 25 differentially expressed genes
+counts.FT <- counts(de.FT, normalized = F)
 top.counts.FT <- counts.FT[FT.top.genes,]
 #top.counts.FT$refseq_dna
 #write.csv(top.counts.FT, "results/FT.top25.unnormalized.counts.matrix.csv")
@@ -255,9 +177,8 @@ selected10 <- c("NW_008706746.1_cds_XP_009044167.1_565",
                 "NW_008710179.1_cds_XP_009062900.1_19292",
                 "NW_008710807.1_cds_XP_009065947.1_22346")
 
-vst.FT.sel <- vst.FT[selected10,]
-
 # PCA PRETTY
+vst.FT.sel <- vst.FT[selected10,]
 pcaData.FT.sel <- plotPCA(vst.FT.sel, intgroup=c("Sex"),  pcsToUse=1:2, returnData=TRUE)
 pcaData.FT.sel$name==rownames(meta.FT) # they have the same order so we can just append the length row
 pcaData.FT.sel$Length <- meta.FT$Length
@@ -270,13 +191,6 @@ pca.FT.sel <- ggplot(pcaData.FT.sel, aes(x=PC1, y=PC2, color=Sex)) +
   labs(title= "Foot Tissue PCA (selected 10 genes)")+
   theme(legend.position="right") +theme_minimal()
 pca.FT.sel
-
-pca.FT.top <- ggplot(pcaData.FT.top, aes(x=PC1, y=PC2, color=Sex)) +
-  geom_point(size=3) +
-  xlab(paste0("PC1: ",percentVar.FT.top[1],"% variance")) +
-  ylab(paste0("PC2: ",percentVar.FT.top[2],"% variance")) + 
-  labs(title= "Foot Tissue PCA (top 20 genes)")+
-  theme(legend.position="right") +theme_minimal()
 
 # heatmap
 # Extract the transformed expression matrix for the top genes
@@ -381,7 +295,9 @@ dist.mat.FT <- dist(sex_factor)
 
 
 heat_colors <- list(Sex = c(M="cornflowerblue", F="darkblue"))
-  
+
+library(pheatmap)  
+library(viridis)
 FT <- pheatmap(sel.FT.genes_matrix_var, 
                cluster_rows = TRUE, 
                show_rownames = TRUE, 
@@ -400,13 +316,13 @@ FT <- pheatmap(sel.FT.genes_matrix_var,
 
 FT
 # saving plot
-save_pheatmap_pdf <- function(x, filename, width=7, height=7) {
-  stopifnot(!missing(x))
-  stopifnot(!missing(filename))
-  pdf(filename, width=width, height=height)
-  grid::grid.newpage()
-  grid::grid.draw(x$gtable)
-  dev.off()
-}
-save_pheatmap_pdf(FT, "plots/FT.heatmap.selected10.rename.pdf")
-ggsave("plots/FT.heatmap.selected10.rename.png", plot = FT)
+# save_pheatmap_pdf <- function(x, filename, width=7, height=7) {
+#   stopifnot(!missing(x))
+#   stopifnot(!missing(filename))
+#   pdf(filename, width=width, height=height)
+#   grid::grid.newpage()
+#   grid::grid.draw(x$gtable)
+#   dev.off()
+# }
+# save_pheatmap_pdf(FT, "plots/FT.heatmap.selected10.rename.pdf")
+# ggsave("plots/FT.heatmap.selected10.rename.png", plot = FT)
